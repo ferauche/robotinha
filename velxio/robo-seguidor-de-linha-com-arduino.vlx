@@ -1,0 +1,1088 @@
+{
+  "format": "velxio-project",
+  "version": 1,
+  "exportedAt": "2026-12-19T21:30:11.868Z",
+  "name": "robo-seguidor-de-linha-com-arduino",
+  "boards": [
+    {
+      "id": "arduino-uno",
+      "boardKind": "arduino-uno",
+      "x": -10.17603734561007,
+      "y": 185.82072957930373,
+      "activeFileGroupId": "group-arduino-uno",
+      "languageMode": "arduino",
+      "serialBaudRate": 9600,
+      "libraries": [
+        "Adafruit Motor Shield R4 Compatible"
+      ]
+    }
+  ],
+  "fileGroups": {
+    "group-arduino-uno": [
+      {
+        "name": "AFMotor_R4_sim.h",
+        "content": "#ifndef AFMOTOR_R4_SIM_H\n#define AFMOTOR_R4_SIM_H\n\n#include <Arduino.h>\n\n#define FORWARD  1\n#define BACKWARD 2\n#define RELEASE  4\n\nclass AF_DCMotor {\npublic:\n  explicit AF_DCMotor(uint8_t num)\n    : _num(num), _speed(0), _cmd(RELEASE) {\n    if (_num == 1) {\n      // Motor 1 (izquierdo) - Conectado según tus cables actuales\n      _pinPwm = 5;  // EN1\n      _pinA   = 4;  // IN1\n      _pinB   = 6;  // IN2\n    } else if (_num == 2) {\n      // Motor 2 (derecho) - Conectado según tus cables actuales\n      _pinPwm = 9;  // EN2\n      _pinA   = 2;  // IN3 (conectado al pin 3 del Arduino)\n      _pinB   = 3;  // IN4 (o el pin correspondiente)\n    } else {\n      _pinPwm = 0;\n      _pinA   = 0;\n      _pinB   = 0;\n    }\n  }\n\n  void begin() {\n    if (_num != 1 && _num != 2) return;\n    pinMode(_pinPwm, OUTPUT);\n    pinMode(_pinA, OUTPUT);\n    pinMode(_pinB, OUTPUT);\n    run(RELEASE);\n  }\n\n  void setSpeed(uint8_t speed) {\n    _speed = speed;\n    _aplicar();\n  }\n\n  void run(uint8_t cmd) {\n    _cmd = cmd;\n    _aplicar();\n  }\n\nprivate:\n  uint8_t _num;\n  uint8_t _pinPwm;\n  uint8_t _pinA;\n  uint8_t _pinB;\n  uint8_t _speed;\n  uint8_t _cmd;\n\n  void _aplicar() {\n    if (_num != 1 && _num != 2) return;\n\n    if (_cmd == FORWARD) {\n      digitalWrite(_pinA, HIGH);\n      digitalWrite(_pinB, LOW);\n      analogWrite(_pinPwm, _speed);\n    } else if (_cmd == BACKWARD) {\n      digitalWrite(_pinA, LOW);\n      digitalWrite(_pinB, HIGH);\n      analogWrite(_pinPwm, _speed);\n    } else {\n      digitalWrite(_pinA, LOW);\n      digitalWrite(_pinB, LOW);\n      analogWrite(_pinPwm, 0);\n      _speed = 0;\n    }\n  }\n};\n\n#endif"
+      },
+      {
+        "name": "sketch.ino",
+        "content": "#include \"AFMotor_R4_sim.h\"\n\nconst int PIN_LDR_ESQ = A0;\nconst int PIN_LDR_DIR = A1;\n\nconst int VEL_BASE = 20;\nconst int ZONA_MORTA = 90;\n\nAF_DCMotor motorEsquerdo(1); // M1\nAF_DCMotor motorDireito(2);  // M2\n\nvoid mover(int velEsq, int velDir) {\n  if (velEsq > 0) {\n    motorEsquerdo.setSpeed(min(velEsq, 255));\n    motorEsquerdo.run(FORWARD);\n  } else if (velEsq < 0) {\n    motorEsquerdo.setSpeed(min(-velEsq, 255));\n    motorEsquerdo.run(BACKWARD);\n  } else {\n    motorEsquerdo.setSpeed(0);\n    motorEsquerdo.run(RELEASE);\n  }\n\n  if (velDir > 0) {\n    motorDireito.setSpeed(min(velDir, 255));\n    motorDireito.run(FORWARD);\n  } else if (velDir < 0) {\n    motorDireito.setSpeed(min(-velDir, 255));\n    motorDireito.run(BACKWARD);\n  } else {\n    motorDireito.setSpeed(0);\n    motorDireito.run(RELEASE);\n  }\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  motorEsquerdo.begin();\n  motorDireito.begin();\n  mover(0, 0);\n}\n\nvoid loop() {\n  int ldrEsq = analogRead(PIN_LDR_ESQ);\n  int ldrDir = analogRead(PIN_LDR_DIR);\n  int diff = ldrEsq - ldrDir;\n\n  Serial.print(\"Sensor Esquerdo: \");\n  Serial.print(ldrEsq);\n  Serial.print(\" | Sensor Direito: \");\n  Serial.print(ldrDir);\n  Serial.print(\" | Diferenca: \");\n  Serial.println(diff);\n\n  if (abs(diff) <= ZONA_MORTA) {\n    mover(VEL_BASE, VEL_BASE);\n  } else if (diff > ZONA_MORTA) {\n    int ajuste = min(abs(diff) / 2, VEL_BASE);\n    mover(VEL_BASE - ajuste, VEL_BASE);\n  } else {\n    int ajuste = min(abs(diff) / 2, VEL_BASE);\n    mover(VEL_BASE, VEL_BASE - ajuste);\n  }\n\n  delay(50);\n}"
+      },
+      {
+        "name": "world.html",
+        "content": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Line Follower World (LDR)</title>\n<style>\n  html, body {\n    margin: 0;\n    height: 100%;\n    overflow: hidden;\n    background: #15171a;\n    color: #e6e8eb;\n    font: 12px/1.4 system-ui, -apple-system, sans-serif;\n  }\n  canvas {\n    display: block;\n    width: 100%;\n    height: 100%;\n  }\n  #hud {\n    position: fixed;\n    top: 10px;\n    left: 10px;\n    background: rgba(20, 23, 28, 0.86);\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    border-radius: 8px;\n    padding: 8px 10px;\n    pointer-events: none;\n    min-width: 235px;\n  }\n  #hud .row {\n    display: flex;\n    justify-content: space-between;\n    gap: 12px;\n  }\n  #warn {\n    margin-top: 6px;\n    color: #ffb86c;\n    max-width: 340px;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"scene\"></canvas>\n<div id=\"hud\">\n  <div class=\"row\"><span>Status</span><span id=\"st\">idle</span></div>\n  <div class=\"row\"><span>LDR L (A0)</span><span id=\"luxL\">- lux</span></div>\n  <div class=\"row\"><span>LDR R (A1)</span><span id=\"luxR\">- lux</span></div>\n  <div class=\"row\"><span>Drive L / R</span><span id=\"drv\">0.00 / 0.00</span></div>\n  <div class=\"row\"><span>Speed</span><span id=\"spd\">0.00 m/s</span></div>\n  <div id=\"warn\"></div>\n</div>\n\n<script type=\"module\">\nconst MOTOR_L = 'pro_dc_motor_1797207839039_6eyzlto73';\nconst MOTOR_R = 'pro_dc_motor_1797207831658_wnvqm06tg';\nconst LDR_L   = 'photoresistor_sensor_1797636949977_4ill0lr9q';\nconst LDR_R   = 'photoresistor_sensor_1797637134246_q0m58e543';\n\n// Smaller oval track (1.10 m x 0.45 m) on a 1.60 m x 1.00 m floor\nconst FLOOR_W = 1.6;\nconst FLOOR_H = 1.0;\nconst TRACK_W = 1.1;\nconst TRACK_H = 0.45;\nconst TAPE_W  = 0.022;\n\n// Robot geometry (metres)\nconst WHEEL_BASE  = 0.11;\nconst SENSOR_FWD  = 0.065;\nconst SENSOR_LAT  = 0.022; // spacing between A0 and A1 across the tape\nconst MAX_SPEED   = 0.45;\nconst TAU_ACCEL   = 0.08;   // inertia when accelerating / changing duty\nconst TAU_RELEASE = 0.018;  // faster decay on RELEASE (gears + friction)\nconst BRAKE_DECEL = 2.4;    // dry friction (m/s^2) to bring wheels to a full stop\nconst STOP_EPS    = 0.015;  // stiction threshold near zero\nconst DEADBAND    = 0.04;\nconst STEP        = 0.002;\n\nconst START_STATE = { x: -0.15, y: -(TRACK_H / 2 - TAPE_W / 2), rot: 0 };\n\nconst canvas = document.getElementById('scene');\nconst ctx = canvas.getContext('2d');\nconst elSt = document.getElementById('st');\nconst elLuxL = document.getElementById('luxL');\nconst elLuxR = document.getElementById('luxR');\nconst elDrv = document.getElementById('drv');\nconst elSpd = document.getElementById('spd');\nconst elWarn = document.getElementById('warn');\n\nconst state = {\n  x: START_STATE.x,\n  y: START_STATE.y,\n  rot: START_STATE.rot,\n  vL: 0,\n  vR: 0,\n  driveL: 0,\n  driveR: 0,\n  speed: 0,\n  luxL: 850,\n  luxR: 850,\n  running: false,\n  acc: 0,\n  lastSentL: null,\n  lastSentR: null\n};\n\nlet presentIds = new Set();\n\nfunction resize() {\n  const dpr = window.devicePixelRatio || 1;\n  const w = canvas.clientWidth || window.innerWidth;\n  const h = canvas.clientHeight || window.innerHeight;\n  canvas.width = Math.round(w * dpr);\n  canvas.height = Math.round(h * dpr);\n  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n}\nwindow.addEventListener('resize', resize);\nresize();\n\n// Distance from point (px, py) to the oval (stadium) centreline\nfunction distToTrackCentreline(px, py) {\n  const halfW = TRACK_W / 2 - TAPE_W / 2;\n  const halfH = TRACK_H / 2 - TAPE_W / 2;\n  const r = halfH; // semicircles on both ends\n  const straightHalfX = Math.max(0, halfW - r);\n\n  const clampedX = Math.max(-straightHalfX, Math.min(straightHalfX, px));\n  const dx = px - clampedX;\n  const dy = py;\n  const distFromSpine = Math.hypot(dx, dy);\n  return Math.abs(distFromSpine - r);\n}\n\nfunction sampleLuxAt(px, py) {\n  const d = distToTrackCentreline(px, py);\n  const halfTape = TAPE_W * 0.65;\n  if (d <= halfTape) return 35; // black tape\n  const t = Math.min(1, (d - halfTape) / 0.025);\n  return Math.round(35 + t * (900 - 35)); // smooth edge transition\n}\n\nfunction sensorWorldPos(side) {\n  const lat = side === 'L' ? SENSOR_LAT : -SENSOR_LAT;\n  const cos = Math.cos(state.rot);\n  const sin = Math.sin(state.rot);\n  return {\n    x: state.x + SENSOR_FWD * cos - lat * sin,\n    y: state.y + SENSOR_FWD * sin + lat * cos\n  };\n}\n\nfunction pushSensorsIfChanged() {\n  const pL = sensorWorldPos('L');\n  const pR = sensorWorldPos('R');\n  state.luxL = sampleLuxAt(pL.x, pL.y);\n  state.luxR = sampleLuxAt(pR.x, pR.y);\n\n  if (state.luxL !== state.lastSentL && presentIds.has(LDR_L)) {\n    velxio.set(LDR_L, { lux: state.luxL });\n    state.lastSentL = state.luxL;\n  }\n  if (state.luxR !== state.lastSentR && presentIds.has(LDR_R)) {\n    velxio.set(LDR_R, { lux: state.luxR });\n    state.lastSentR = state.luxR;\n  }\n}\n\nfunction resetWorld() {\n  state.x = START_STATE.x;\n  state.y = START_STATE.y;\n  state.rot = START_STATE.rot;\n  state.vL = 0;\n  state.vR = 0;\n  state.driveL = 0;\n  state.driveR = 0;\n  state.speed = 0;\n  state.acc = 0;\n  state.lastSentL = null;\n  state.lastSentR = null;\n  pushSensorsIfChanged();\n}\n\nfunction stepWheel(current, drive, dt) {\n  const clean = Math.abs(drive) < DEADBAND ? 0 : Math.max(-1, Math.min(1, drive));\n\n  if (clean !== 0) {\n    const target = clean * MAX_SPEED;\n    const tau = Math.abs(target) > Math.abs(current) ? TAU_ACCEL : TAU_RELEASE;\n    const alpha = 1 - Math.exp(-dt / tau);\n    return current + (target - current) * alpha;\n  }\n\n  // RELEASE: fast gearbox/friction decay + dry stiction cutoff\n  const alphaStop = 1 - Math.exp(-dt / TAU_RELEASE);\n  const next = current * (1 - alphaStop);\n\n  const dv = BRAKE_DECEL * dt;\n  if (Math.abs(next) <= dv + STOP_EPS) return 0;\n  return next - Math.sign(next) * dv;\n}\n\nfunction stepPhysics(dt) {\n  state.vL = stepWheel(state.vL, state.driveL, dt);\n  state.vR = stepWheel(state.vR, state.driveR, dt);\n\n  const v = 0.5 * (state.vL + state.vR);\n  const omega = (state.vR - state.vL) / WHEEL_BASE;\n\n  state.rot += omega * dt;\n  state.x += v * Math.cos(state.rot) * dt;\n  state.y += v * Math.sin(state.rot) * dt;\n\n  // Keep inside floor bounds\n  const limX = FLOOR_W / 2 - 0.08;\n  const limY = FLOOR_H / 2 - 0.08;\n  state.x = Math.max(-limX, Math.min(limX, state.x));\n  state.y = Math.max(-limY, Math.min(limY, state.y));\n  state.speed = Math.abs(v);\n}\n\nfunction draw() {\n  const w = canvas.clientWidth || window.innerWidth;\n  const h = canvas.clientHeight || window.innerHeight;\n  ctx.clearRect(0, 0, w, h);\n\n  const scale = Math.min((w - 40) / FLOOR_W, (h - 40) / FLOOR_H);\n  const cx = w / 2;\n  const cy = h / 2;\n\n  ctx.save();\n  ctx.translate(cx, cy);\n  ctx.scale(scale, -scale); // +x right, +y up\n\n  // Floor\n  ctx.fillStyle = '#e9e6df';\n  ctx.fillRect(-FLOOR_W / 2, -FLOOR_H / 2, FLOOR_W, FLOOR_H);\n\n  // Grid\n  ctx.strokeStyle = 'rgba(0,0,0,0.08)';\n  ctx.lineWidth = 0.004;\n  for (let x = -FLOOR_W / 2; x <= FLOOR_W / 2 + 1e-6; x += 0.2) {\n    ctx.beginPath(); ctx.moveTo(x, -FLOOR_H / 2); ctx.lineTo(x, FLOOR_H / 2); ctx.stroke();\n  }\n  for (let y = -FLOOR_H / 2; y <= FLOOR_H / 2 + 1e-6; y += 0.2) {\n    ctx.beginPath(); ctx.moveTo(-FLOOR_W / 2, y); ctx.lineTo(FLOOR_W / 2, y); ctx.stroke();\n  }\n\n  // Oval track (stadium)\n  const halfW = TRACK_W / 2 - TAPE_W / 2;\n  const halfH = TRACK_H / 2 - TAPE_W / 2;\n  const r = halfH;\n  const straightHalfX = Math.max(0, halfW - r);\n\n  ctx.strokeStyle = '#1b1d21';\n  ctx.lineWidth = TAPE_W;\n  ctx.beginPath();\n  ctx.moveTo(-straightHalfX, -halfH);\n  ctx.lineTo(straightHalfX, -halfH);\n  ctx.arc(straightHalfX, 0, r, -Math.PI / 2, Math.PI / 2);\n  ctx.lineTo(-straightHalfX, halfH);\n  ctx.arc(-straightHalfX, 0, r, Math.PI / 2, (3 * Math.PI) / 2);\n  ctx.closePath();\n  ctx.stroke();\n\n  // Robot chassis\n  ctx.save();\n  ctx.translate(state.x, state.y);\n  ctx.rotate(state.rot);\n\n  ctx.fillStyle = '#2b5b84';\n  ctx.strokeStyle = '#102536';\n  ctx.lineWidth = 0.006;\n  ctx.beginPath();\n  ctx.roundRect(-0.075, -0.0525, 0.15, 0.105, 0.015);\n  ctx.fill();\n  ctx.stroke();\n\n  // Wheels\n  ctx.fillStyle = '#111';\n  ctx.fillRect(-0.035, 0.0525, 0.07, 0.018);\n  ctx.fillRect(-0.035, -0.0705, 0.07, 0.018);\n\n  // Heading arrow\n  ctx.fillStyle = '#ffd166';\n  ctx.beginPath();\n  ctx.moveTo(0.065, 0);\n  ctx.lineTo(0.035, 0.02);\n  ctx.lineTo(0.035, -0.02);\n  ctx.closePath();\n  ctx.fill();\n\n  // LDR dots\n  const drawSensor = (lat, lux) => {\n    ctx.fillStyle = lux < 250 ? '#ff595e' : '#8ac926';\n    ctx.beginPath();\n    ctx.arc(SENSOR_FWD, lat, 0.01, 0, Math.PI * 2);\n    ctx.fill();\n  };\n  drawSensor(SENSOR_LAT, state.luxL);\n  drawSensor(-SENSOR_LAT, state.luxR);\n\n  ctx.restore();\n  ctx.restore();\n\n  elSt.textContent = state.running ? 'running' : 'stopped';\n  elLuxL.textContent = `${state.luxL} lux`;\n  elLuxR.textContent = `${state.luxR} lux`;\n  elDrv.textContent = `${state.driveL.toFixed(2)} / ${state.driveR.toFixed(2)}`;\n  elSpd.textContent = `${state.speed.toFixed(2)} m/s`;\n}\n\nconst info = await velxio.ready();\npresentIds = new Set((info.parts || []).map((p) => p.id));\nconst missing = [MOTOR_L, MOTOR_R, LDR_L, LDR_R].filter((id) => !presentIds.has(id));\nif (missing.length) {\n  elWarn.textContent = `Missing parts: ${missing.join(', ')}`;\n}\n\nresetWorld();\n\nvelxio.on('reset', () => {\n  resetWorld();\n});\n\nvelxio.onFrame((f) => {\n  state.running = Boolean(f.running);\n  const parts = f.parts || {};\n  state.driveL = parts[MOTOR_L]?.drive ?? 0;\n  state.driveR = parts[MOTOR_R]?.drive ?? 0;\n\n  pushSensorsIfChanged();\n\n  if (!state.running || typeof f.dt !== 'number') return;\n  state.acc = Math.min(state.acc + f.dt, 0.25);\n  while (state.acc >= STEP) {\n    stepPhysics(STEP);\n    state.acc -= STEP;\n  }\n  pushSensorsIfChanged();\n});\n\nfunction loop() {\n  draw();\n  requestAnimationFrame(loop);\n}\nrequestAnimationFrame(loop);\n</script>\n</body>\n</html>"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "pro_dc_motor_1797207831658_wnvqm06tg",
+      "metadataId": "pro-dc-motor",
+      "x": 276.20259386769334,
+      "y": -64.97606278962384,
+      "properties": {}
+    },
+    {
+      "id": "pro_dc_motor_1797207839039_6eyzlto73",
+      "metadataId": "pro-dc-motor",
+      "x": -115.25133031999289,
+      "y": -61.46585597031563,
+      "properties": {}
+    },
+    {
+      "id": "battery_aa_1797635963724_40sfm4vnc",
+      "metadataId": "battery-aa",
+      "x": 301.403468434222,
+      "y": 130.06791879737665,
+      "properties": {}
+    },
+    {
+      "id": "battery_aa_1797635973147_1eyaaezwu",
+      "metadataId": "battery-aa",
+      "x": 403.5461790832074,
+      "y": 133.2720548420392,
+      "properties": {}
+    },
+    {
+      "id": "battery_aa_1797635994899_661m71s3n",
+      "metadataId": "battery-aa",
+      "x": 345.832010564019,
+      "y": 133.27205484203918,
+      "properties": {}
+    },
+    {
+      "id": "battery_aa_1797635997620_2mvw7lgh7",
+      "metadataId": "battery-aa",
+      "x": 460.34204303854483,
+      "y": 134.41497058244497,
+      "properties": {}
+    },
+    {
+      "id": "junction_5ab34c25-fafa-47e2-a4fa-c38d04c2e3f6",
+      "metadataId": "junction",
+      "x": 479.34204303854483,
+      "y": 339.23135893871233,
+      "properties": {
+        "color": "#000000"
+      }
+    },
+    {
+      "id": "photoresistor_sensor_1797636949977_4ill0lr9q",
+      "metadataId": "photoresistor-sensor",
+      "x": 13.28925720002384,
+      "y": 530.1376253395614,
+      "properties": {
+        "ledDO": false,
+        "ledPower": false,
+        "rl10": 15,
+        "gamma": 0.6,
+        "threshold": 2.5,
+        "rotation": 270,
+        "lux": 268
+      }
+    },
+    {
+      "id": "junction_6668a308-b2b0-42f0-8312-56d5315ea610",
+      "metadataId": "junction",
+      "x": 109.3217041123714,
+      "y": 412.1623808052549,
+      "properties": {
+        "color": "#cc0000"
+      }
+    },
+    {
+      "id": "junction_8a6b5cf1-632d-49d2-b8ab-16afd565955a",
+      "metadataId": "junction",
+      "x": 171.47998721208097,
+      "y": 383.14459763796464,
+      "properties": {
+        "color": "#000000"
+      }
+    },
+    {
+      "id": "photoresistor_sensor_1797637134246_q0m58e543",
+      "metadataId": "photoresistor-sensor",
+      "x": 186.34370121448114,
+      "y": 533.0429347715385,
+      "properties": {
+        "ledDO": false,
+        "ledPower": false,
+        "rl10": 15,
+        "gamma": 0.6,
+        "threshold": 2.5,
+        "rotation": 270,
+        "lux": 294
+      }
+    },
+    {
+      "id": "junction_a62b9a81-205a-40be-9cb4-6b8a5cff4a34",
+      "metadataId": "junction",
+      "x": 93.22438747022305,
+      "y": 412.1623808052549,
+      "properties": {
+        "color": "#cc0000"
+      }
+    },
+    {
+      "id": "junction_08e97c7a-f0c8-42a8-b707-46a8a4173a40",
+      "metadataId": "junction",
+      "x": 53.97883143924855,
+      "y": 412.1623808052549,
+      "properties": {
+        "color": "#cc0000"
+      }
+    },
+    {
+      "id": "junction_5375b7d6-eddf-4107-b8a4-7597a78379f3",
+      "metadataId": "junction",
+      "x": 248.0263029257336,
+      "y": 402.7360832788275,
+      "properties": {
+        "color": "#000000"
+      }
+    },
+    {
+      "id": "motor_driver_l293d_1797207737482_sbstnqdhs",
+      "metadataId": "motor-driver-l293d",
+      "x": 62.26222394401799,
+      "y": -133.23165889958557,
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "waypoints": [
+        {
+          "x": 331.403468434222,
+          "y": 218.9454899031459
+        },
+        {
+          "x": 407.5443520959688,
+          "y": 218.9454899031459
+        },
+        {
+          "x": 407.5443520959688,
+          "y": 130.76078955419234
+        },
+        {
+          "x": 375.832010564019,
+          "y": 130.76078955419234
+        }
+      ],
+      "id": "wire-1797636038060",
+      "start": {
+        "componentId": "battery_aa_1797635963724_40sfm4vnc",
+        "pinName": "−",
+        "x": 331.403468434222,
+        "y": 208.06791879737665
+      },
+      "end": {
+        "componentId": "battery_aa_1797635994899_661m71s3n",
+        "pinName": "+",
+        "x": 375.832010564019,
+        "y": 139.27205484203918
+      },
+      "color": "#cc0000",
+      "autoRouted": true
+    },
+    {
+      "waypoints": [
+        {
+          "x": 375.832010564019,
+          "y": 226.9454899031459
+        },
+        {
+          "x": 465.2585206151572,
+          "y": 226.9454899031459
+        },
+        {
+          "x": 465.2585206151572,
+          "y": 130.76078955419237
+        },
+        {
+          "x": 433.5461790832074,
+          "y": 130.76078955419237
+        }
+      ],
+      "id": "wire-1797636064179",
+      "start": {
+        "componentId": "battery_aa_1797635994899_661m71s3n",
+        "pinName": "−",
+        "x": 375.832010564019,
+        "y": 211.27205484203918
+      },
+      "end": {
+        "componentId": "battery_aa_1797635973147_1eyaaezwu",
+        "pinName": "+",
+        "x": 433.5461790832074,
+        "y": 139.2720548420392
+      },
+      "color": "#cc0000",
+      "autoRouted": true
+    },
+    {
+      "waypoints": [
+        {
+          "x": 433.5461790832074,
+          "y": 234.9454899031459
+        },
+        {
+          "x": 522.0544079264229,
+          "y": 234.9454899031459
+        },
+        {
+          "x": 522.0544079264229,
+          "y": 131.90370172286694
+        },
+        {
+          "x": 490.34204303854483,
+          "y": 131.90370172286694
+        }
+      ],
+      "id": "wire-1797636072067",
+      "start": {
+        "componentId": "battery_aa_1797635973147_1eyaaezwu",
+        "pinName": "−",
+        "x": 433.5461790832074,
+        "y": 211.2720548420392
+      },
+      "end": {
+        "componentId": "battery_aa_1797635997620_2mvw7lgh7",
+        "pinName": "+",
+        "x": 490.34204303854483,
+        "y": 140.41497058244497
+      },
+      "color": "#cc0000",
+      "autoRouted": true
+    },
+    {
+      "waypoints": [
+        {
+          "x": 177.59286904037532,
+          "y": 315.5
+        },
+        {
+          "x": 177.59286904037532,
+          "y": 357.04263216134353
+        },
+        {
+          "x": 299.2048669915223,
+          "y": 357.04263216134353
+        },
+        {
+          "x": 299.2048669915223,
+          "y": 136.06791879737665
+        }
+      ],
+      "id": "wire-1797636190082",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "VIN",
+        "x": 178.32396265438993,
+        "y": 377.3207295793037
+      },
+      "end": {
+        "componentId": "battery_aa_1797635963724_40sfm4vnc",
+        "pinName": "+",
+        "x": 331.403468434222,
+        "y": 136.06791879737665
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [],
+      "id": "wire-96c3b3c9-2802-424f-b84f-8536f013bb2c",
+      "start": {
+        "componentId": "battery_aa_1797635997620_2mvw7lgh7",
+        "pinName": "−",
+        "x": 490.34204303854483,
+        "y": 212.41497058244497
+      },
+      "end": {
+        "componentId": "junction_5ab34c25-fafa-47e2-a4fa-c38d04c2e3f6",
+        "pinName": "J",
+        "x": 490.34204303854483,
+        "y": 350.23135893871233
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 149.82396265438993,
+          "y": 423.1623808052549
+        }
+      ],
+      "id": "wire-026feadd-6826-45a7-b81a-892fde24ecaa",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "5V",
+        "x": 149.82396265438993,
+        "y": 377.3207295793037
+      },
+      "end": {
+        "componentId": "junction_6668a308-b2b0-42f0-8312-56d5315ea610",
+        "pinName": "J",
+        "x": 120.3217041123714,
+        "y": 423.1623808052549
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 168.82396265438993,
+          "y": 394.14459763796464
+        }
+      ],
+      "id": "wire-028bcf64-4b7e-48dd-b2f1-24d04596d034",
+      "start": {
+        "componentId": "junction_8a6b5cf1-632d-49d2-b8ab-16afd565955a",
+        "pinName": "J",
+        "x": 182.47998721208097,
+        "y": 394.14459763796464
+      },
+      "end": {
+        "componentId": "arduino-uno",
+        "pinName": "GND.3",
+        "x": 168.82396265438993,
+        "y": 377.3207295793037
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [],
+      "id": "wire-96ee6da4-b322-4609-977e-a3f940b9d48a",
+      "start": {
+        "componentId": "junction_6668a308-b2b0-42f0-8312-56d5315ea610",
+        "pinName": "J",
+        "x": 120.3217041123714,
+        "y": 423.1623808052549
+      },
+      "end": {
+        "componentId": "junction_a62b9a81-205a-40be-9cb4-6b8a5cff4a34",
+        "pinName": "J",
+        "x": 104.22438747022305,
+        "y": 423.1623808052549
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 105.18203359676957,
+          "y": 423.1623808052549
+        }
+      ],
+      "id": "wire-638b4b82-0047-4939-8bdc-af653799a460",
+      "start": {
+        "componentId": "photoresistor_sensor_1797636949977_4ill0lr9q",
+        "pinName": "VCC",
+        "x": 75.28925720002383,
+        "y": 497.1376253395614
+      },
+      "end": {
+        "componentId": "junction_a62b9a81-205a-40be-9cb4-6b8a5cff4a34",
+        "pinName": "J",
+        "x": 104.22438747022305,
+        "y": 423.1623808052549
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 115.12593081216042,
+          "y": 504.91069123388934
+        },
+        {
+          "x": 115.12593081216042,
+          "y": 443.53363508012296
+        },
+        {
+          "x": 168.82396265438993,
+          "y": 443.53363508012296
+        },
+        {
+          "x": 168.82396265438993,
+          "y": 394.14459763796464
+        }
+      ],
+      "id": "wire-1797637359332",
+      "start": {
+        "componentId": "photoresistor_sensor_1797636949977_4ill0lr9q",
+        "pinName": "GND",
+        "x": 85.28925720002383,
+        "y": 497.1376253395614
+      },
+      "end": {
+        "componentId": "junction_8a6b5cf1-632d-49d2-b8ab-16afd565955a",
+        "pinName": "J",
+        "x": 182.47998721208097,
+        "y": 394.14459763796464
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 127.41433803547798,
+          "y": 466.790260876256
+        },
+        {
+          "x": 197.82396265438993,
+          "y": 466.790260876256
+        }
+      ],
+      "id": "wire-1797637395460",
+      "start": {
+        "componentId": "photoresistor_sensor_1797636949977_4ill0lr9q",
+        "pinName": "AO",
+        "x": 104.78925720002383,
+        "y": 497.1376253395614
+      },
+      "end": {
+        "componentId": "arduino-uno",
+        "pinName": "A0",
+        "x": 197.82396265438993,
+        "y": 377.3207295793037
+      },
+      "color": "#22c55e",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [],
+      "id": "wire-57718e4a-9d9d-4ca5-8559-017878b1bd42",
+      "start": {
+        "componentId": "junction_a62b9a81-205a-40be-9cb4-6b8a5cff4a34",
+        "pinName": "J",
+        "x": 104.22438747022305,
+        "y": 423.1623808052549
+      },
+      "end": {
+        "componentId": "junction_08e97c7a-f0c8-42a8-b707-46a8a4173a40",
+        "pinName": "J",
+        "x": 64.97883143924855,
+        "y": 423.1623808052549
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 245.21768135927962,
+          "y": 500.0429347715385
+        },
+        {
+          "x": 245.21768135927962,
+          "y": 480.59888244270996
+        },
+        {
+          "x": 64.97883143924855,
+          "y": 480.59888244270996
+        }
+      ],
+      "id": "wire-f9f4cda3-8589-40b5-86d8-0c568c39c16a",
+      "start": {
+        "componentId": "photoresistor_sensor_1797637134246_q0m58e543",
+        "pinName": "VCC",
+        "x": 248.34370121448114,
+        "y": 500.0429347715385
+      },
+      "end": {
+        "componentId": "junction_08e97c7a-f0c8-42a8-b707-46a8a4173a40",
+        "pinName": "J",
+        "x": 64.97883143924855,
+        "y": 423.1623808052549
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 490.34204303854483,
+          "y": 413.7360832788275
+        }
+      ],
+      "id": "wire-42d9523b-30ac-46ec-adb7-47e3d43aa2df",
+      "start": {
+        "componentId": "junction_5ab34c25-fafa-47e2-a4fa-c38d04c2e3f6",
+        "pinName": "J",
+        "x": 490.34204303854483,
+        "y": 350.23135893871233
+      },
+      "end": {
+        "componentId": "junction_5375b7d6-eddf-4107-b8a4-7597a78379f3",
+        "pinName": "J",
+        "x": 259.0263029257336,
+        "y": 413.7360832788275
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 182.47998721208097,
+          "y": 413.7360832788275
+        }
+      ],
+      "id": "wire-3d0483e0-29a8-426d-9d34-cd9a122d574e",
+      "start": {
+        "componentId": "junction_5375b7d6-eddf-4107-b8a4-7597a78379f3",
+        "pinName": "J",
+        "x": 259.0263029257336,
+        "y": 413.7360832788275
+      },
+      "end": {
+        "componentId": "junction_8a6b5cf1-632d-49d2-b8ab-16afd565955a",
+        "pinName": "J",
+        "x": 182.47998721208097,
+        "y": 394.14459763796464
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 258.34370121448114,
+          "y": 413.7360832788275
+        }
+      ],
+      "id": "wire-dcf86afb-717e-4cf2-9492-db4b5c8d3ef1",
+      "start": {
+        "componentId": "photoresistor_sensor_1797637134246_q0m58e543",
+        "pinName": "GND",
+        "x": 258.34370121448114,
+        "y": 500.0429347715385
+      },
+      "end": {
+        "componentId": "junction_5375b7d6-eddf-4107-b8a4-7597a78379f3",
+        "pinName": "J",
+        "x": 259.0263029257336,
+        "y": 413.7360832788275
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 281.5561591657375,
+          "y": 500.0429347715385
+        },
+        {
+          "x": 281.5561591657375,
+          "y": 459.5225653149644
+        },
+        {
+          "x": 210.33274266508008,
+          "y": 459.5225653149644
+        },
+        {
+          "x": 210.33274266508008,
+          "y": 377.3207295793037
+        }
+      ],
+      "id": "wire-1797637450418",
+      "start": {
+        "componentId": "photoresistor_sensor_1797637134246_q0m58e543",
+        "pinName": "AO",
+        "x": 277.84370121448114,
+        "y": 500.0429347715385
+      },
+      "end": {
+        "componentId": "arduino-uno",
+        "pinName": "A1",
+        "x": 207.32396265438993,
+        "y": 377.3207295793037
+      },
+      "color": "#22c55e",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": -56.10604617077992,
+          "y": -84.56666564941406
+        },
+        {
+          "x": -56.10604617077992,
+          "y": -68.96666564941407
+        }
+      ],
+      "id": "wire-1797635774464",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "OUT1",
+        "x": 68.26222394401799,
+        "y": -99.23165889958557
+      },
+      "end": {
+        "componentId": "pro_dc_motor_1797207839039_6eyzlto73",
+        "pinName": "+",
+        "x": -77.25133031999289,
+        "y": -41.86585597031563
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 331.403468434222,
+          "y": 90.1146027600972
+        },
+        {
+          "x": 75.56246397966726,
+          "y": 90.1146027600972
+        },
+        {
+          "x": 75.56246397966726,
+          "y": -44.56666564941406
+        }
+      ],
+      "id": "wire-1797636117604",
+      "start": {
+        "componentId": "battery_aa_1797635963724_40sfm4vnc",
+        "pinName": "+",
+        "x": 331.403468434222,
+        "y": 136.06791879737665
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "VCC2",
+        "x": 68.26222394401799,
+        "y": -59.23165889958557
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 184.5,
+          "y": 104.5431448898943
+        },
+        {
+          "x": 41.55232895943124,
+          "y": 104.5431448898943
+        },
+        {
+          "x": 41.55232895943124,
+          "y": -52.56666564941406
+        }
+      ],
+      "id": "wire-1797636259563",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "6",
+        "x": 188.32396265438993,
+        "y": 194.82072957930373
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "IN2",
+        "x": 68.26222394401799,
+        "y": -67.23165889958557
+      },
+      "color": "#8B4513",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 19.909515764735595,
+          "y": -68.56666564941406
+        },
+        {
+          "x": 19.909515764735595,
+          "y": 113.92176554556994
+        },
+        {
+          "x": 101.5,
+          "y": 113.92176554556994
+        }
+      ],
+      "id": "wire-1797636317257",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.2",
+        "x": 68.26222394401799,
+        "y": -83.23165889958557
+      },
+      "end": {
+        "componentId": "arduino-uno",
+        "pinName": "GND.1",
+        "x": 105.32396265438993,
+        "y": 194.82072957930373
+      },
+      "color": "#000000",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [],
+      "id": "wire-1797636340537",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.1",
+        "x": 68.26222394401799,
+        "y": -91.23165889958557
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.2",
+        "x": 68.26222394401799,
+        "y": -83.23165889958557
+      },
+      "color": "#000000",
+      "autoRouted": true
+    },
+    {
+      "waypoints": [
+        {
+          "x": 201.02363275670376,
+          "y": 194.82072957930373
+        },
+        {
+          "x": 201.02363275670376,
+          "y": 131.92254259583441
+        },
+        {
+          "x": 8.550845819077706,
+          "y": 131.92254259583441
+        },
+        {
+          "x": 8.550845819077706,
+          "y": -100.56666564941406
+        }
+      ],
+      "id": "wire-1797636445814",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "5",
+        "x": 197.82396265438993,
+        "y": 194.82072957930373
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "EN1",
+        "x": 68.26222394401799,
+        "y": -115.23165889958557
+      },
+      "color": "#FFD700",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 210.58353939267857,
+          "y": 194.82072957930373
+        },
+        {
+          "x": 210.58353939267857,
+          "y": 158.69028117656387
+        },
+        {
+          "x": -2.283715035027071,
+          "y": 158.69028117656387
+        },
+        {
+          "x": -2.283715035027071,
+          "y": -92.56666564941406
+        }
+      ],
+      "id": "wire-1797636468656",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "4",
+        "x": 207.32396265438993,
+        "y": 194.82072957930373
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "IN1",
+        "x": 68.26222394401799,
+        "y": -107.23165889958557
+      },
+      "color": "#0000cc",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [
+        {
+          "x": 231.6475225745243,
+          "y": 194.82072957930373
+        },
+        {
+          "x": 231.6475225745243,
+          "y": 139.2720548420392
+        },
+        {
+          "x": 239.16067058354008,
+          "y": 139.2720548420392
+        },
+        {
+          "x": 239.16067058354008,
+          "y": -92.56666564941406
+        }
+      ],
+      "id": "wire-1797636586064",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "3",
+        "x": 216.82396265438993,
+        "y": 194.82072957930373
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "IN4",
+        "x": 168.262223944018,
+        "y": -107.23165889958557
+      },
+      "color": "#FF00FF",
+      "autoRouted": false
+    },
+    {
+      "waypoints": [],
+      "id": "wire-1797636695749",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.4",
+        "x": 168.262223944018,
+        "y": -91.23165889958557
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.3",
+        "x": 168.262223944018,
+        "y": -83.23165889958557
+      },
+      "color": "#000000",
+      "autoRouted": true
+    },
+    {
+      "waypoints": [
+        {
+          "x": -100.99355160369096,
+          "y": 423.1623808052549
+        },
+        {
+          "x": -100.99355160369096,
+          "y": -131.49968180121903
+        },
+        {
+          "x": 172.05652718864494,
+          "y": -131.49968180121903
+        }
+      ],
+      "id": "wire-c5887fb3-9ec5-4465-ae84-8061ed8447d2",
+      "start": {
+        "componentId": "junction_08e97c7a-f0c8-42a8-b707-46a8a4173a40",
+        "pinName": "J",
+        "x": 64.97883143924855,
+        "y": 423.1623808052549
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "VCC1",
+        "x": 168.262223944018,
+        "y": -115.23165889958557
+      },
+      "color": "#cc0000",
+      "autoRouted": false
+    },
+    {
+      "id": "wire-1797709039354",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "OUT2",
+        "x": 68.26222394401799,
+        "y": -75.23165889958557
+      },
+      "end": {
+        "componentId": "pro_dc_motor_1797207839039_6eyzlto73",
+        "pinName": "-",
+        "x": -45.25133031999289,
+        "y": -41.86585597031563
+      },
+      "waypoints": [
+        {
+          "x": -45.25133031999289,
+          "y": -75.23165889958557
+        }
+      ],
+      "color": "#000000",
+      "autoRouted": true
+    },
+    {
+      "id": "wire-1797709574746",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "IN3",
+        "x": 168.262223944018,
+        "y": -67.23165889958557
+      },
+      "end": {
+        "componentId": "arduino-uno",
+        "pinName": "2",
+        "x": 226.32396265438993,
+        "y": 194.82072957930373
+      },
+      "waypoints": [
+        {
+          "x": 229.186433189132,
+          "y": -54.64902877181035
+        },
+        {
+          "x": 229.186433189132,
+          "y": 194.82072957930373
+        }
+      ],
+      "color": "#FF8C00",
+      "autoRouted": false
+    },
+    {
+      "id": "wire-1797710915262",
+      "start": {
+        "componentId": "arduino-uno",
+        "pinName": "9",
+        "x": 152.82396265438993,
+        "y": 194.82072957930373
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "EN2",
+        "x": 168.262223944018,
+        "y": -59.23165889958557
+      },
+      "waypoints": [
+        {
+          "x": 141.02820832332583,
+          "y": 194.82072957930373
+        },
+        {
+          "x": 141.02820832332583,
+          "y": 62.82448872081714
+        },
+        {
+          "x": 182.47998721208097,
+          "y": 62.82448872081714
+        },
+        {
+          "x": 182.47998721208097,
+          "y": -46.64902877181035
+        }
+      ],
+      "color": "#22c55e",
+      "autoRouted": false
+    },
+    {
+      "id": "wire-1797711053038",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "OUT4",
+        "x": 168.262223944018,
+        "y": -99.23165889958557
+      },
+      "end": {
+        "componentId": "pro_dc_motor_1797207831658_wnvqm06tg",
+        "pinName": "-",
+        "x": 346.20259386769334,
+        "y": -45.37606278962384
+      },
+      "waypoints": [
+        {
+          "x": 168.262223944018,
+          "y": -100.56666564941406
+        },
+        {
+          "x": 346.20259386769334,
+          "y": -100.56666564941406
+        }
+      ],
+      "color": "#000000",
+      "autoRouted": true
+    },
+    {
+      "id": "wire-1797711060182",
+      "start": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "OUT3",
+        "x": 168.262223944018,
+        "y": -75.23165889958557
+      },
+      "end": {
+        "componentId": "pro_dc_motor_1797207831658_wnvqm06tg",
+        "pinName": "+",
+        "x": 314.20259386769334,
+        "y": -45.37606278962384
+      },
+      "waypoints": [
+        {
+          "x": 314.20259386769334,
+          "y": -75.23165889958557
+        }
+      ],
+      "color": "#cc0000",
+      "autoRouted": true
+    },
+    {
+      "id": "wire-1797711110124",
+      "start": {
+        "componentId": "junction_5ab34c25-fafa-47e2-a4fa-c38d04c2e3f6",
+        "pinName": "J",
+        "x": 490.34204303854483,
+        "y": 350.23135893871233
+      },
+      "end": {
+        "componentId": "motor_driver_l293d_1797207737482_sbstnqdhs",
+        "pinName": "GND.3",
+        "x": 168.262223944018,
+        "y": -83.23165889958557
+      },
+      "waypoints": [
+        {
+          "x": 580.9455120949581,
+          "y": 350.23135893871233
+        },
+        {
+          "x": 580.9455120949581,
+          "y": -83.23165889958557
+        }
+      ],
+      "color": "#000000",
+      "autoRouted": false
+    }
+  ],
+  "activeBoardId": "arduino-uno"
+}
